@@ -1,0 +1,4 @@
+.env
+bilgi.csv
+__pycache__/
+*.key
