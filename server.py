@@ -11,20 +11,14 @@ class Handler(BaseHTTPRequestHandler):
  def send(self,status,body,typ='application/json; charset=utf-8'):
   if not isinstance(body,bytes): body=json.dumps(body,ensure_ascii=False).encode()
   self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.end_headers(); self.wfile.write(body)
- def auth(self):
-  pw=os.getenv('PILOT_PASSWORD',''); expected='Basic '+base64.b64encode(('pilot:'+pw).encode()).decode()
-  if pw and hmac.compare_digest(self.headers.get('Authorization',''),expected): return True
-  self.send_response(401); self.send_header('WWW-Authenticate','Basic realm="TrakyaTalk Pilot"'); self.end_headers(); return False
  def do_GET(self):
   path=urlsplit(self.path).path
   if path=='/health': return self.send(200,{'ok':True})
-  if not self.auth(): return
   if path=='/': return self.send(200,(ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
   if path=='/api/records': return self.send(200,[{k:r.get(k,'') for k in ('ID','İlçe','Kategori','Başlık','Türkçe bilgi','İngilizce bilgi','Durum')} for r in rows])
   self.send(404,{'error':'Not found'})
  def do_POST(self):
-  if not self.auth(): return
-  if self.path!='/api/ask': return self.send(404,{'error':'Not found'})
+  if urlsplit(self.path).path!='/api/ask': return self.send(404,{'error':'Not found'})
   try:
    n=int(self.headers.get('Content-Length','0')); assert 0<n<=4096
    p=json.loads(self.rfile.read(n)); q=p['question'].strip(); assert isinstance(q,str) and 0<len(q)<=500
@@ -39,7 +33,7 @@ class Handler(BaseHTTPRequestHandler):
    day=time.strftime('%Y-%m-%d',time.gmtime())
    with lock:
     if usage.get('day')!=day: usage.clear(); usage.update(day=day,count=0)
-    if usage['count']>=int(os.getenv('DAILY_LIMIT','30')): return self.send(429,{'error':'Daily pilot limit reached'})
+    if usage['count']>=max(0,min(30,int(os.getenv('DAILY_LIMIT','30')))): return self.send(429,{'error':'Daily AI limit reached'})
     usage['count']+=1
    context=[{k:r[k][:1800] for k in ('ID','Başlık','Türkçe bilgi','İngilizce bilgi','Durum')} for r in selected]
    lang='Turkish' if p.get('language')=='tr' else 'English'
